@@ -147,6 +147,7 @@ The default treehouse root is `~/.treehouse/`.
 | `treehouse get`            | Acquire a worktree from the pool                     |
 | `treehouse get --lease`    | Durably lease a worktree without a subshell; print its path |
 | `treehouse status`         | Show pool status (highlights leased and current worktrees) |
+| `treehouse current`        | Report whether the current directory is inside a managed worktree (exit 0 if so) |
 | `treehouse return [path]`  | Release any lease, terminate lingering worktree processes, and return it to the pool |
 | `treehouse prune`          | Dry-run removal of stale idle worktrees in the current repo pool |
 | `treehouse prune --all`    | Dry-run removal of stale idle worktrees across every managed pool |
@@ -161,6 +162,8 @@ The default treehouse root is `~/.treehouse/`.
 | --------- | --------- | --------------------------------- |
 | `get`     | `--lease` | Durably lease the worktree without opening a subshell; print only its path to stdout |
 | `get`     | `--lease-holder` | Optional label recorded as the lease holder (defaults to `$TREEHOUSE_LEASE_HOLDER`) |
+| `current` | `--path`  | Print only the worktree's absolute path to stdout (empty when not in one) |
+| `current` | `--json`  | Print worktree metadata as JSON (`{"in_worktree":false}` when not in one) |
 | `return`  | `--force` | Clean, reset, and return without prompting |
 | `prune`   | `--yes`   | Delete listed prune candidates instead of doing a dry run |
 | `prune`   | `--all`   | Sweep every managed pool under the user-level treehouse root |
@@ -194,6 +197,22 @@ Pass `--lease-holder <label>` (or set `$TREEHOUSE_LEASE_HOLDER`) to record who h
 
 Release a lease with `treehouse return <path>`, which clears the lease, terminates any lingering processes, resets the worktree, and returns it to the pool.
 When you pass an explicit path, `treehouse return` can run from outside the repository because it resolves the managed pool from that worktree path.
+
+### Detecting the current worktree
+
+`treehouse current` reports whether the working directory is inside a managed worktree. It exits `0` when it is and non-zero when it is not, so it drops straight into scripts, prompts, and hooks:
+
+```sh
+if treehouse current --path >/dev/null 2>&1; then
+  echo "inside a treehouse worktree"
+fi
+```
+
+Detection is authoritative rather than advisory: it resolves the owning repository from git metadata (so it works from inside a linked worktree) and cross-checks the directory against treehouse's own pool state, instead of trusting the `$TREEHOUSE_DIR` variable that only the `get` subshell exports.
+
+- Default output prints the worktree name, live status, and path — mirroring one `treehouse status` row.
+- `--path` prints only the absolute worktree path, the counterpart to `get --lease` for `p=$(treehouse current --path)`.
+- `--json` emits `{"in_worktree":true,"name":...,"path":...,"status":...}` (or `{"in_worktree":false}` when outside one) for tooling.
 
 ### Pruning stale worktrees and orphans
 
